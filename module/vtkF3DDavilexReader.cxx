@@ -36,104 +36,75 @@ int vtkF3DDavilexReader::RequestData(
   // Other data structure exists for volumetric mesh like vtkImageData or vtkUnstructuredGrid
   vtkPolyData* output = vtkPolyData::GetData(outputVector);
 
-  std::FILE * fd = std::fopen(this->FileName.c_str(), "rb");
+  std::ifstream f(this->FileName, std::ios::binary);
 
-  if (fd)
-  {
+  if (f.is_open()) {
+    int32_t starting_bytes = 0;
+    f.read(reinterpret_cast<char*>(&starting_bytes), sizeof(int32_t));
+    if (starting_bytes != -1) {
+      f.seekg(0, std::ios_base::beg);
+    }
+
     uint32_t vertexCount = 0;
 	  uint32_t triangleCount = 0;
+    f.read(reinterpret_cast<char*>(&vertexCount), sizeof(uint32_t));
+    f.read(reinterpret_cast<char*>(&triangleCount), sizeof(uint32_t));
 
-    float* vertices = NULL;
-    float* normals = NULL;
-    float* textureVertices = NULL;
+    if (vertexCount > 2 && triangleCount > 0) {
+      vtkNew<vtkPoints> vertices;
+      vertices->Allocate(vertexCount);
 
-    uint16_t* vertexEdge = NULL;
-    uint16_t* normalEdge = NULL;
-    
-		uint32_t size = 0;
-		std::fread(&size, 1, sizeof(uint32_t), fd);
-		if (size != 4294967295)
-				std::fseek(fd, 0, SEEK_SET);
+      vtkNew<vtkFloatArray> normals;
+      normals->SetNumberOfComponents(3);
+      normals->SetNumberOfTuples(vertexCount);
 
-		std::fread((void *) &vertexCount, 1, sizeof(uint32_t), fd);
-		std::fread((void *) &triangleCount, 1, sizeof(uint32_t), fd);
-  
-		if (vertexCount > 0 || triangleCount > 0)
-		{
-			vertices = new float[vertexCount * 3];
-			normals = new float[vertexCount * 3];
-			textureVertices = new float[vertexCount * 2];
+      vtkNew<vtkCellArray> triangles;
 
-			for (int i = 0; i < vertexCount; i++)
-			{
-				std::fread((void *) &vertices[i * 3], 1, sizeof(float), fd);
-				std::fread((void *) &vertices[i * 3 + 1], 1, sizeof(float), fd);
-				std::fread((void *) &vertices[i * 3 + 2], 1, sizeof(float), fd);
+      vtkNew<vtkFloatArray> textureCoordinates;
+      textureCoordinates->SetNumberOfComponents(2);
+      textureCoordinates->SetNumberOfTuples(vertexCount);
 
-				std::fread((void *) &normals[i * 3], 1, sizeof(float), fd);
-				std::fread((void *) &normals[i * 3 + 1], 1, sizeof(float), fd);
-				std::fread((void *) &normals[i * 3 + 2], 1, sizeof(float), fd);
+      for (int i = 0; i < vertexCount; i++) {
+        float vertex[3], normal[3];
+        f.read(reinterpret_cast<char*>(&vertex[0]), sizeof(float));
+        f.read(reinterpret_cast<char*>(&vertex[1]), sizeof(float));
+        f.read(reinterpret_cast<char*>(&vertex[2]), sizeof(float));
+        vertices->InsertPoint(i, vertex);
 
-				std::fread((void *) &textureVertices[i * 2], 1, sizeof(float), fd);
-				std::fread((void *) &textureVertices[i * 2 + 1], 1, sizeof(float), fd);
+        f.read(reinterpret_cast<char*>(&normal[0]), sizeof(float));
+        f.read(reinterpret_cast<char*>(&normal[1]), sizeof(float));
+        f.read(reinterpret_cast<char*>(&normal[2]), sizeof(float));
+        normals->SetTypedTuple(i, normal);
 
-				std::fseek(fd, 17, SEEK_CUR);
-			}
+        float texture_uv[2];
+        f.read(reinterpret_cast<char*>(&texture_uv[1]), sizeof(float));
+        f.read(reinterpret_cast<char*>(&texture_uv[0]), sizeof(float));
+        textureCoordinates->SetTypedTuple(i, texture_uv);
 
-			normalEdge = new uint16_t[triangleCount];
-			vertexEdge = new uint16_t[triangleCount * 3];
+        f.seekg(17, std::ios_base::cur);
+      }
 
-			for (int i = 0; i < triangleCount; i++)
-			{
-				std::fread((void *) &vertexEdge[i * 3], 1, sizeof(uint16_t), fd);
-				std::fread((void *) &vertexEdge[i * 3 + 2], 1, sizeof(uint16_t), fd);
-				std::fread((void *) &vertexEdge[i * 3 + 1], 1, sizeof(uint16_t), fd);
-				std::fread((void *) &normalEdge[i], 1, sizeof(uint16_t), fd);
+      for (int i = 0; i < triangleCount; i++)
+      {
+        uint16_t triangle[3], normalEdge;
+        f.read(reinterpret_cast<char*>(&triangle[0]), sizeof(uint16_t));
+        f.read(reinterpret_cast<char*>(&triangle[1]), sizeof(uint16_t));
+        f.read(reinterpret_cast<char*>(&triangle[2]), sizeof(uint16_t));
+        f.read(reinterpret_cast<char*>(&normalEdge), sizeof(uint16_t));
+        vtkIdType cell[3] = { triangle[0], triangle[1], triangle[2] };
+        triangles->InsertNextCell(3, cell);
 
-				std::fseek(fd, 1, SEEK_CUR);
-			}
-		}
+        f.seekg(1, std::ios_base::cur);
+      }
 
-    // Since this example is only for reading point clouds, we just have to fill a vtkPoints
-    // In case you need polygons too, you would have to fill a vtkCellArray too
-    // and give it to vtkPolyData::SetPolys
-    vtkNew<vtkPoints> points;
+      output->SetPoints(vertices);
+      output->SetPolys(triangles);
+      output->GetPointData()->SetNormals(normals);
+      output->GetPointData()->SetTCoords(textureCoordinates);
 
-    // points->SetNumberOfPoints(vertexCount);
-    for (size_t i = 0; i < vertexCount; i ++)
-    {
-      // This is a simple call to add a new 3D point given 3 floating point values
-      points->InsertNextPoint(vertices[i * 3], vertices[i * 3 + 2], vertices[i * 3 + 1]);
+      f.close();
     }
-    output->SetPoints(points);
-
-    vtkNew<vtkFloatArray> normalArray;
-    normalArray->SetNumberOfComponents(3);
-    normalArray->SetName("Normal");
-    normalArray->SetNumberOfTuples(vertexCount);
-    for (unsigned int i = 0; i < vertexCount; i++)
-    {
-      float tuple[3] = { normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2] };
-      normalArray->SetTypedTuple(i, tuple);
-    }
-
-    vtkNew<vtkCellArray> cells;
-    cells->AllocateExact(triangleCount, 3 * triangleCount);
-
-    for (unsigned int i = 0; i < triangleCount; i++)
-    {
-      vtkIdType triangle[3] = { vertexEdge[i * 3], vertexEdge[i * 3 + 2], vertexEdge[i * 3 + 1]};
-      cells->InsertNextCell(3, triangle);
-    }
-
-    output->SetPolys(cells);
-    output->GetPointData()->SetNormals(normalArray);
-
-
-    std::fclose(fd);
-  }
-  else
-  {
+  } else {
     vtkErrorMacro("File " << this->FileName << " cannot be found.");
     return 0;
   }

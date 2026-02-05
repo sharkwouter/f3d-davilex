@@ -1,9 +1,9 @@
 [
   {
     "match-type": "glob",
-    "match": "*.expl",
+    "match": "*.d3d",
     "options": {
-      "load-plugins": "example"
+      "load-plugins": "davilex"
     }
   }
 ]
