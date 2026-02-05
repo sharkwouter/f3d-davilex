@@ -1,0 +1,7 @@
+NAME
+  davilex::VTKExtensionsDavilexReader
+DESCRIPTION
+  A VTK module containing the Davilex model viewer plugin
+DEPENDS
+  VTK::CommonCore
+  VTK::CommonExecutionModel
