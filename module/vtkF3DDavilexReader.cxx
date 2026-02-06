@@ -90,11 +90,10 @@ int vtkF3DDavilexReader::RequestData(
         f.read(reinterpret_cast<char*>(&triangle[0]), sizeof(uint16_t));
         f.read(reinterpret_cast<char*>(&triangle[1]), sizeof(uint16_t));
         f.read(reinterpret_cast<char*>(&triangle[2]), sizeof(uint16_t));
-        f.read(reinterpret_cast<char*>(&normalEdge), sizeof(uint16_t));
         vtkIdType cell[3] = { triangle[0], triangle[1], triangle[2] };
         triangles->InsertNextCell(3, cell);
 
-        f.seekg(1, std::ios_base::cur);
+        f.seekg(3, std::ios_base::cur);
       }
 
       output->SetPoints(vertices);
