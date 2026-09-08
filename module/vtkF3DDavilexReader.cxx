@@ -41,7 +41,8 @@ int vtkF3DDavilexReader::RequestData(
   if (f.is_open()) {
     int32_t starting_bytes = 0;
     f.read(reinterpret_cast<char*>(&starting_bytes), sizeof(int32_t));
-    if (starting_bytes != -1) {
+    bool has_color = starting_bytes == -1;
+    if (!has_color) {
       f.seekg(0, std::ios_base::beg);
     }
 
@@ -81,7 +82,11 @@ int vtkF3DDavilexReader::RequestData(
         f.read(reinterpret_cast<char*>(&texture_uv[0]), sizeof(float));
         textureCoordinates->SetTypedTuple(i, texture_uv);
 
-        f.seekg(17, std::ios_base::cur);
+        if (has_color) {
+          // For now we ignore the colors
+          f.seekg(16, std::ios_base::cur);
+        }
+        f.seekg(1, std::ios_base::cur);
       }
 
       for (int i = 0; i < triangleCount; i++)
